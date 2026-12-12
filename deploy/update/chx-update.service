@@ -1,0 +1,16 @@
+# QUE hace: revisar UNA vez si hay imagen nueva en Docker Hub y, si la hay,
+# reiniciar la app con ella (Type=oneshot). Lo dispara chx-update.timer.
+#
+# Se instala en /etc/systemd/system/ junto con chx-update.timer.
+[Unit]
+Description=Actualizar Chinexperience si hay imagen nueva
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# Tu usuario, como el backup: esta en el grupo docker, y el `docker login` de
+# solo lectura que hiciste en D2 vive en su ~/.docker/config.json.
+User=azureuser
+ExecStart=/opt/chinexperience/chx-update.sh
+Nice=10

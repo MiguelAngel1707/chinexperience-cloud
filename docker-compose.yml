@@ -1,0 +1,72 @@
+# Copia pública de la app (rama `publico`). El nombre de proyecto es explícito
+# para que Docker jamás la confunda con la instancia personal de `Chinese APP`:
+# son dos proyectos separados, con su propio contenedor y su propia base.
+name: chinese-app-public
+
+services:
+  app:
+    build: .
+    ports:
+      # Atado a 127.0.0.1: la app solo se alcanza desde esta máquina, no desde
+      # otros dispositivos de la red local.
+      #
+      # PARA EXPONERLA se quita el `127.0.0.1:` y NADA MÁS: queda "3002:3001".
+      # El 3002 del host NO se cambia nunca por un 3001, y `name:` de arriba
+      # tampoco se toca — son las dos únicas cosas que impiden que esta copia
+      # choque con la app personal, que ocupa el 3001. Dentro del contenedor
+      # el puerto sigue siendo el 3001 de siempre.
+      #
+      # Antes de quitarlo, leer docs/ABRIR-AL-PUBLICO.md: hay que poner el
+      # dominio real en HOST_ALLOWLIST o la app responde 403 a todo.
+      - "127.0.0.1:3002:3001"
+    # Toda la configuración opcional (ver .env.example): cuentas y sesión,
+    # límites de abuso y de recursos, entrada con Google, copias de seguridad
+    # y Modo Tutor. required: false para que la app siga levantando igual si
+    # no existe .env -- sin él, el tutor y Google quedan apagados y todo lo
+    # demás funciona con sus valores por defecto.
+    # En esta copia pública NO hay .env a propósito: el tutor arranca apagado
+    # y la clave personal nunca sale de la carpeta personal. Ver
+    # docs/ABRIR-AL-PUBLICO.md antes de encenderlo aquí.
+    env_file:
+      - path: .env
+        required: false
+    # Solo para el enlace clicable del log de arranque (ver index.ts): el
+    # backend, dentro del contenedor, no tiene forma de saber a qué puerto del
+    # HOST lo mapea el "3002:3001" de arriba. Si el 3002 cambia alguna vez al
+    # exponer la app (no debería, ver la regla de arriba), cambia también aquí.
+    environment:
+      - EXTERNAL_URL=http://localhost:3002
+    volumes:
+      - ./backend/data/db:/app/backend/data/db
+      - ./backend/data/import:/app/backend/data/import
+    restart: unless-stopped
+    # El proceso corre como el usuario `node` (UID 1000) -- ver el USER del
+    # Dockerfile. Se repite aqui por si algun dia alguien construye la imagen
+    # de otra forma: el contenedor no arranca como root ni por accidente.
+    user: "1000:1000"
+    security_opt:
+      # Un proceso dentro del contenedor no puede ganar privilegios que no
+      # tenia (setuid, capabilities heredadas). Nada de lo que corre aqui lo
+      # necesita.
+      - no-new-privileges:true
+    cap_drop:
+      # Ninguna capability de kernel. Node escucha en el 3001, que esta muy
+      # por encima del 1024, asi que ni siquiera hace falta NET_BIND_SERVICE.
+      - ALL
+    # Techos de recursos: un escaneo de OCR o una importacion grande no pueden
+    # llevarse la maquina entera por delante. El OCR con Paddle es lo que mas
+    # memoria pide; 2 GB le sobran y dejan sitio al resto del sistema.
+    mem_limit: 2g
+    cpus: 2.0
+    # Miles de hilos no son un uso legitimo de esta app; si aparecen, es una
+    # fork bomb y este techo la contiene.
+    pids_limit: 512
+    # Uses the existing /api/health endpoint, so `docker compose ps` says
+    # whether the app actually came up -- not just whether the process is
+    # alive. start_period covers the SQLite open + dictionary loading at boot.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

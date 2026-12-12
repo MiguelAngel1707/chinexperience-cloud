@@ -1,0 +1,85 @@
+# =============================================================================
+# OVERRIDE de producción para la VM de Azure.
+#
+# NO reemplaza a docker-compose.yml: se SUMA encima de él. En la VM se arranca
+# con los dos archivos, y Compose los fusiona (el segundo gana):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Así todo lo que ya tiene el compose base (usuario 1000, cap_drop ALL,
+# no-new-privileges, pids_limit, healthcheck, los bind mounts de la base,
+# `name: chinese-app-public`) se hereda tal cual, y aquí solo va LO QUE
+# CAMBIA en la nube. El docker-compose.yml de la raíz no se toca.
+#
+#   Internet ──443──► caddy (HTTPS, Let's Encrypt) ──red interna──► app:3001
+# =============================================================================
+
+services:
+  app:
+    # En la VM no se construye nada (1 GB de RAM no da para npm + vite): se
+    # DESCARGA la imagen ya hecha desde Docker Hub. La versión exacta sale del
+    # .env (APP_IMAGE=miguelangel1707/chinexperience:v1). El `:?` hace que
+    # Compose se niegue a arrancar si falta, en vez de adivinar.
+    image: ${APP_IMAGE:?Falta APP_IMAGE en el .env}
+    # !reset borra un valor heredado del compose base. Sin esto, Compose
+    # intentaría construir la imagen desde un código fuente que en la VM no
+    # existe.
+    build: !reset null
+    pull_policy: missing
+
+    # La app YA NO publica ningún puerto hacia fuera: solo Caddy le habla, por
+    # la red interna de Compose (Caddy la encuentra por su nombre, "app").
+    # Así nadie puede saltarse el HTTPS entrando directo al 3001.
+    ports: !reset []
+
+    environment:
+      # Solo para el enlace del log de arranque (index.ts).
+      - EXTERNAL_URL=https://${DOMAIN:?Falta DOMAIN en el .env}
+
+    volumes:
+      # Además de db e import (heredados del base), la carpeta de backups:
+      # backup.ts escribe en /app/backend/data/backups por defecto, y así las
+      # copias quedan en el disco de la VM y no dentro del contenedor.
+      - ./backups:/app/backend/data/backups
+
+    # La VM tiene ~890 MB de RAM en total. El base pide 2g (pensado para el
+    # OCR en tu PC); aquí se baja para dejar sitio al sistema y a Caddy. Si la
+    # app pasa de esto, usa el swap de 2 GB que puso cloud-init.
+    mem_limit: 640m
+
+    # Los logs van al journal del sistema, que rota solo y no llena el disco.
+    # Desde la VM: journalctl CONTAINER_NAME=chinese-app-public-app-1 -f
+    logging:
+      driver: journald
+
+  caddy:
+    # Caddy: un servidor web que pide y RENUEVA solo el certificado HTTPS a
+    # Let's Encrypt. Para que funcione, el DNS tiene que apuntar a esta VM
+    # (ya lo hace: lo creó Terraform en T5) y el 80 y el 443 tienen que estar
+    # abiertos (el NSG de T5).
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      - DOMAIN=${DOMAIN:?Falta DOMAIN en el .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # VOLÚMENES CON NOMBRE (no bind mounts): aquí guarda Caddy el
+      # certificado. Si se perdiera en cada reinicio, Caddy pediría uno nuevo
+      # cada vez y Let's Encrypt acabaría bloqueándote por exceso de pedidos.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        # No arranca hasta que el healthcheck de la app diga que está viva.
+        condition: service_healthy
+    mem_limit: 128m
+    logging:
+      driver: journald
+
+volumes:
+  caddy_data:
+  caddy_config:

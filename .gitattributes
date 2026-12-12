@@ -1,0 +1,10 @@
+# Finales de línea: lo que se ejecuta en Linux va SIEMPRE con LF.
+#
+# En este PC git tiene core.autocrlf=true, así que al hacer checkout convierte
+# los archivos de texto a CRLF (estilo Windows). Para el código de la app da
+# igual, pero lo que se copia con scp a la VM de Azure se rompe: bash falla
+# con "$'\r': command not found", systemd no entiende las unidades y cloud-init
+# ignora el archivo. Con eol=lf git los deja en LF en tu carpeta también.
+*.sh            text eol=lf
+deploy/**       text eol=lf
+infra/**/*.yaml text eol=lf

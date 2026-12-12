@@ -1,0 +1,39 @@
+#cloud-config
+# =============================================================================
+# Lo que la VM hace SOLA la primera vez que arranca. Terraform lo lee con
+# templatefile() (compute.tf), que cambia la variable admin_username (abajo,
+# en runcmd) por su valor real antes de enviarlo. Ojo: templatefile también
+# sustituye dentro de los comentarios, por eso aquí no se escribe con dólar.
+#
+# Para ver si terminó, desde la VM:  cloud-init status --wait
+# Y el registro completo:            sudo cat /var/log/cloud-init-output.log
+# =============================================================================
+
+# 1. Actualizar la lista de paquetes e instalar Docker. docker.io y
+#    docker-compose-v2 son los paquetes oficiales de Ubuntu 24.04 (así no
+#    hace falta añadir repositorios de terceros).
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+
+# 2. Swap de 2 GB. La VM tiene solo 1 GB de RAM: el swap es memoria "de
+#    reserva" en el disco. Más lenta, pero evita que Linux mate la app
+#    (OOM killer) si un pico de memoria pasa de 1 GB. El tamaño va en bytes.
+swap:
+  filename: /swapfile
+  size: 2147483648
+
+# 3. Lo que va después de instalar los paquetes.
+runcmd:
+  # Docker arrancado y que arranque solo en cada reinicio.
+  - systemctl enable --now docker
+  # Tu usuario puede usar docker sin sudo (hace falta volver a entrar por
+  # SSH para que surta efecto).
+  - usermod -aG docker ${admin_username}
+  # Las carpetas de la app. El contenedor corre como el usuario node (UID
+  # 1000); si estas carpetas fueran de root, la app no podría escribir la
+  # base de datos. 1000:1000 es justo ese usuario.
+  - mkdir -p /opt/chinexperience/backend/data/db /opt/chinexperience/backend/data/import /opt/chinexperience/backups
+  - chown -R 1000:1000 /opt/chinexperience

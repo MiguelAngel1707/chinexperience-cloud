@@ -1,0 +1,17 @@
+# Copia este archivo como terraform.tfvars y pon tus valores reales.
+# terraform.tfvars está en .gitignore: nunca se sube.
+#
+#   cp terraform.tfvars.example terraform.tfvars
+#   sed -i "s/00000000-0000-0000-0000-000000000000/$(az account show --query id -o tsv)/" terraform.tfvars
+
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "northcentralus"
+project         = "chx"
+environment     = "prod"
+
+# T5: tu IP pública, sin /32. Se saca con:  curl -4 -s ifconfig.me
+admin_ip          = "203.0.113.25"
+domain_name_label = "chinexperience"
+
+# T8: dónde llegan los avisos del presupuesto.
+alert_email = "tu-correo@example.com"

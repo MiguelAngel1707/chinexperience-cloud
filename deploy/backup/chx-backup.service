@@ -1,0 +1,19 @@
+# QUÉ hace: ejecutar el backup UNA vez (Type=oneshot) y terminar.
+# QUIÉN lo dispara: chx-backup.timer. Esto no arranca solo con la VM.
+#
+# Se instala en /etc/systemd/system/ junto con chx-backup.timer.
+[Unit]
+Description=Backup de Chinexperience a Azure Blob Storage
+# Necesita red (para subir) y Docker (para pedirle la copia a la app).
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# Corre como tu usuario, no como root: está en el grupo docker y es el dueño
+# (UID 1000) de /opt/chinexperience.
+User=azureuser
+ExecStart=/opt/chinexperience/chx-backup.sh
+# Baja prioridad: si coincide con alguien usando la app, la app va primero.
+Nice=10
+IOSchedulingClass=idle

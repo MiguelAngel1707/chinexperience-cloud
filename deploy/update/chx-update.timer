@@ -1,0 +1,14 @@
+# QUE hace: lanzar chx-update.service cada 15 minutos.
+# Esto NO gasta minutos de GitHub: lo corre la VM. Cada revision cuenta como
+# un "pull" en Docker Hub: 24 cada 6 horas, y el limite gratis es 200.
+[Unit]
+Description=Revisar cada 15 minutos si hay version nueva de Chinexperience
+
+[Timer]
+# La primera, 5 minutos despues de arrancar la VM; despues, cada 15.
+OnBootSec=5min
+OnUnitActiveSec=15min
+RandomizedDelaySec=1min
+
+[Install]
+WantedBy=timers.target

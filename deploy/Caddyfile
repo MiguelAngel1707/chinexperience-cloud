@@ -1,0 +1,17 @@
+# Caddy: todo el HTTPS en cuatro líneas.
+#
+# {$DOMAIN} sale de la variable de entorno (docker-compose.prod.yml), que a su
+# vez sale del .env de la VM. Con un nombre de dominio aquí, Caddy:
+#   - pide el certificado a Let's Encrypt y lo renueva solo,
+#   - redirige http:// a https://,
+#   - y pasa las peticiones a la app.
+{$DOMAIN} {
+	# Comprime las respuestas (la app y sus diccionarios pesan).
+	encode zstd gzip
+
+	# "app" es el nombre del servicio en Compose: dentro de la red interna,
+	# Docker lo resuelve a la IP del contenedor. Caddy AÑADE la IP real del
+	# visitante al final de X-Forwarded-For y deja el Host tal cual, que es
+	# justo lo que esperan TRUST_PROXY_HOPS=1 y HOST_ALLOWLIST.
+	reverse_proxy app:3001
+}

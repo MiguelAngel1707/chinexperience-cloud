@@ -1,0 +1,8 @@
+# Copia este archivo como terraform.tfvars (que NO se sube a git) y rellénalo:
+#   cp terraform.tfvars.example terraform.tfvars
+#
+# Tu subscription id sale de:  az account show --query id -o tsv
+
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "northcentralus"
+project         = "chx"

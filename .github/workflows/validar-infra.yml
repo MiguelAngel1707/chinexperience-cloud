@@ -1,0 +1,71 @@
+# =============================================================================
+# Validar la infraestructura en cada push y en cada pull request.
+#
+# Este workflow SÍ corre en este repo (el de despliegue, desplegar.yml, corre
+# en el repo privado donde está el código de la app). No necesita secretos ni
+# acceso a Azure: revisa que lo que hay aquí esté bien escrito antes de que
+# alguien lo aplique.
+#
+#   1. Terraform: formato (fmt) y que la configuración sea válida (validate),
+#      en los dos proyectos. `init -backend=false` descarga los providers sin
+#      conectarse al state remoto, así que no hace falta login de Azure.
+#   2. Scripts de la VM: shellcheck (errores de bash).
+#   3. Docker Compose: que el compose base + el de producción se fusionen sin
+#      errores, con valores de ejemplo en las variables obligatorias.
+#
+# Los tres trabajos corren en paralelo. En un repo público, GitHub Actions no
+# gasta minutos del cupo.
+# =============================================================================
+name: Validar infraestructura
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: Terraform (fmt + validate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      # Los dos proyectos por separado: si uno falla, se ve cuál.
+      matrix:
+        proyecto: [infra/bootstrap, infra/terraform]
+    defaults:
+      run:
+        working-directory: ${{ matrix.proyecto }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - name: Formato
+        run: terraform fmt -check -recursive -diff
+      - name: Descargar providers (sin conectarse al state)
+        run: terraform init -backend=false -input=false
+      - name: Validar
+        run: terraform validate
+
+  scripts:
+    name: Scripts de la VM (shellcheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      # shellcheck ya viene instalado en los runners de Ubuntu.
+      - name: shellcheck
+        run: shellcheck --severity=error deploy/backup/*.sh deploy/update/*.sh
+
+  compose:
+    name: Docker Compose (base + producción)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fusionar y validar
+        env:
+          APP_IMAGE: ejemplo/chinexperience:prod
+          DOMAIN: ejemplo.com
+        run: docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml config --quiet

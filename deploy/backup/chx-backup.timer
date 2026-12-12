@@ -1,0 +1,17 @@
+# QUÉ hace: el "despertador" que lanza chx-backup.service cada día.
+# Es la versión moderna de cron: con `systemctl list-timers` ves cuándo fue
+# la última vez y cuándo toca la siguiente.
+[Unit]
+Description=Backup diario de Chinexperience
+
+[Timer]
+# 08:00 UTC = 3:00 de la madrugada en Colombia, cuando casi nadie usa la app.
+OnCalendar=*-*-* 08:00:00 UTC
+# Un margen al azar de hasta 10 minutos (buena costumbre: si muchas máquinas
+# usan la misma hora, no golpean todas a la vez).
+RandomizedDelaySec=10min
+# Si la VM estaba apagada a esa hora, el backup se hace en cuanto arranque.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

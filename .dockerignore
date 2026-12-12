@@ -1,0 +1,35 @@
+node_modules
+**/node_modules
+**/dist
+backend/data/db
+backend/data/import
+backend/data/makemeahanzi
+backend/data/tatoeba
+backend/data/cedict
+# Copias de seguridad y exports: la base entera de todas las cuentas. Dentro
+# de la imagen quedarian congeladas y viajarian con cualquiera que la abra.
+backend/data/backups
+backend/data/exports
+# Fotos de calibracion de OCR: .gitignore ya las marca "solo local", asi que
+# tampoco tienen por que entrar en la imagen.
+backend/test-images
+.git
+*.log
+# Credenciales: nunca dentro de la imagen. En el contenedor las variables
+# entran por env_file (ver docker-compose.yml), no por un archivo copiado --
+# una imagen con la clave horneada la filtraría a cualquiera que la abra.
+.env
+**/.env
+# Claves y certificados, por si algun dia viven junto al proyecto.
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+
+# Infraestructura y despliegue: la imagen no los usa (el Dockerfile solo copia
+# shared, backend y frontend), y infra/ pesa ~500 MB de providers de Terraform
+# en .terraform/ ademas de los terraform.tfvars con tu IP y tu correo. Fuera
+# del contexto, el build arranca antes y nada de eso viaja a Docker.
+infra
+deploy

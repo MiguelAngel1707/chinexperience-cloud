@@ -1,0 +1,83 @@
+# =============================================================================
+# Publicar una version nueva de Chinexperience en la nube.
+#
+# CUANDO corre: SOLO al subir una etiqueta que empiece por "v". Un push normal
+# NO lo dispara, asi que no gasta minutos de GitHub Actions:
+#
+#   git tag v4
+#   git push origin v4
+#
+# QUE hace, en orden (si un paso falla, los siguientes no corren):
+#   1. Construye la etapa "build" del Dockerfile (con dependencias y datasets).
+#   2. Dentro de ella corre el typecheck del backend y los 9 gates.
+#   3. Si todo sale verde, construye la imagen final y la sube a Docker Hub
+#      con dos etiquetas: la de la version (v4) y "prod".
+#   4. La VM de Azure revisa "prod" cada 15 minutos (deploy/update/) y, si hay
+#      una nueva, la baja y reinicia la app. GitHub NUNCA entra a la VM: el
+#      puerto 22 sigue abierto solo a tu IP.
+#
+# Cuanto gasta: la cache (cache-from/cache-to) guarda las capas de npm y de
+# los datasets entre corridas, asi que solo se rehace lo que cambio. Y el
+# timeout de 30 minutos es el tope: si algo se cuelga, se corta ahi.
+# =============================================================================
+name: Desplegar
+
+on:
+  push:
+    tags: ["v*"]
+
+# Si subes dos etiquetas seguidas, la primera se cancela: solo importa la
+# ultima, y asi no se pagan dos corridas.
+concurrency:
+  group: desplegar
+  cancel-in-progress: true
+
+# Lo minimo: leer el codigo. Nada mas.
+permissions:
+  contents: read
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGEN: miguelangel1707/chinexperience
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Construir la etapa de pruebas
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: build
+          load: true
+          tags: chx-build:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # scripts/ no entra en la imagen (el Dockerfile solo copia shared,
+      # backend y frontend), por eso se monta de solo lectura.
+      - name: Typecheck y los 9 gates
+        run: |
+          docker run --rm -v "$PWD/scripts:/app/scripts:ro" chx-build:ci \
+            bash -c "npx tsc --noEmit -p backend/tsconfig.json && bash scripts/gates.sh"
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Construir y subir la imagen final
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          # La etiqueta (v5) viaja dentro de la imagen y sale en /api/health:
+          # asi se comprueba desde fuera que la version nueva ya esta en linea.
+          build-args: APP_VERSION=${{ github.ref_name }}
+          tags: |
+            ${{ env.IMAGEN }}:${{ github.ref_name }}
+            ${{ env.IMAGEN }}:prod
+          cache-from: type=gha

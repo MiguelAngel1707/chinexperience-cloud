@@ -1,0 +1,11 @@
+# Terraform: providers descargados, la memoria (state), los planes y los
+# valores reales (suscripción, IP, correo). Nada de esto va a git.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+crash.log
+
+# El .env de producción vive solo en la VM.
+.env
